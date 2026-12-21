@@ -9,6 +9,12 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.view.ViewGroup
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.widget.FrameLayout
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -21,14 +27,49 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.parseColor("#F6F3FF")
-        window.navigationBarColor = Color.WHITE
-        var flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
-        if (Build.VERSION.SDK_INT >= 26) flags = flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
-        window.decorView.systemUiVisibility = flags
-
+        val bg = Color.parseColor("#F6F3FF")
         web = WebView(this)
-        setContentView(web)
+        val root = FrameLayout(this)
+        root.setBackgroundColor(bg)
+        root.addView(
+            web,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        setContentView(root)
+
+        // Light status/navigation bar icons on our light background
+        if (Build.VERSION.SDK_INT >= 30) {
+            val ic = window.insetsController
+            if (ic != null) {
+                val m = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                ic.setSystemBarsAppearance(m, m)
+            }
+        } else {
+            var flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            if (Build.VERSION.SDK_INT >= 26) flags = flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            window.decorView.systemUiVisibility = flags
+        }
+        if (Build.VERSION.SDK_INT < 35) {
+            window.statusBarColor = bg
+            window.navigationBarColor = Color.WHITE
+        } else {
+            // Android 15+ always draws behind the system bars: keep our content clear of them
+            root.setOnApplyWindowInsetsListener { v, insets ->
+                val b = insets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime()
+                )
+                v.setPadding(b.left, b.top, b.right, b.bottom)
+                WindowInsets.CONSUMED
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                OnBackInvokedCallback { moveTaskToBack(true) }
+            )
+        }
+
         val s = web.settings
         s.javaScriptEnabled = true
         s.domStorageEnabled = true
