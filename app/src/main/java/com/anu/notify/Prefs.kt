@@ -20,9 +20,6 @@ object Prefs {
     fun enabled(c: Context, a: AppDef) = sp(c).getBoolean("app_" + a.label, a.default)
     fun setEnabled(c: Context, a: AppDef, on: Boolean) = sp(c).edit().putBoolean("app_" + a.label, on).apply()
 
-    fun callAlert(c: Context) = sp(c).getBoolean("call", true)
-    fun setCallAlert(c: Context, on: Boolean) = sp(c).edit().putBoolean("call", on).apply()
-
     fun labelFor(c: Context, pkg: String): String? {
         val a = APPS.firstOrNull { pkg in it.pkgs } ?: return null
         return if (enabled(c, a)) a.label else null

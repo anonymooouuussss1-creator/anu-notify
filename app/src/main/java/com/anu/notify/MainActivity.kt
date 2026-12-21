@@ -4,84 +4,75 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.Typeface
+import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.Switch
-import android.widget.TextView
-import android.widget.Toast
+import android.view.View
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : Activity() {
-    private lateinit var status: TextView
-    private val h = Handler(Looper.getMainLooper())
-    private val tick = object : Runnable {
-        override fun run() {
-            refresh()
-            h.postDelayed(this, 1000)
-        }
-    }
+    private lateinit var web: WebView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val pad = (16 * resources.displayMetrics.density).toInt()
-        val col = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
+        window.statusBarColor = Color.parseColor("#F6F3FF")
+        window.navigationBarColor = Color.WHITE
+        var flags = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        if (Build.VERSION.SDK_INT >= 26) flags = flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+        window.decorView.systemUiVisibility = flags
+
+        web = WebView(this)
+        setContentView(web)
+        val s = web.settings
+        s.javaScriptEnabled = true
+        s.domStorageEnabled = true
+        s.mediaPlaybackRequiresUserGesture = false
+        s.textZoom = 100
+        s.allowFileAccess = true
+        s.allowContentAccess = false
+        web.overScrollMode = View.OVER_SCROLL_NEVER
+        web.setBackgroundColor(Color.parseColor("#F6F3FF"))
+        web.addJavascriptInterface(Bridge(), "AnuNative")
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
         }
+        web.loadUrl("file:///android_asset/index.html")
 
-        fun label(t: String, size: Float, bold: Boolean = false) = TextView(this).apply {
-            text = t
-            textSize = size
-            if (bold) setTypeface(null, Typeface.BOLD)
-            setPadding(0, pad / 2, 0, pad / 2)
-        }
-
-        fun button(t: String, onClick: () -> Unit) = Button(this).apply {
-            text = t
-            setOnClickListener { onClick() }
-        }
-
-        col.addView(label("Anu Notify", 26f, true))
-        status = label("", 15f)
-        col.addView(status)
-
-        col.addView(button("1. Allow notification access") {
-            startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        })
-        col.addView(button("2. Connect to Anu Buddy") {
-            askPerms()
-            BleLink.connect(this)
-        })
-        col.addView(button("3. Send test message") {
-            if (!BleLink.sendNotif("Anu", "Test works!"))
-                Toast.makeText(this, "Not connected yet", Toast.LENGTH_SHORT).show()
-        })
-        col.addView(button("4. Keep running in background") {
-            startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        })
-
-        col.addView(label("Show notifications from:", 18f, true))
-        for (a in Prefs.APPS) {
-            col.addView(Switch(this).apply {
-                text = a.label
-                isChecked = Prefs.enabled(this@MainActivity, a)
-                setOnCheckedChangeListener { _, on -> Prefs.setEnabled(this@MainActivity, a, on) }
-            })
-        }
-        col.addView(Switch(this).apply {
-            text = "Incoming call alert"
-            isChecked = Prefs.callAlert(this@MainActivity)
-            setOnCheckedChangeListener { _, on -> Prefs.setCallAlert(this@MainActivity, on) }
-        })
-
-        setContentView(ScrollView(this).apply { addView(col) })
         askPerms()
+        BleLink.connect(this)
+    }
+
+    private fun js(code: String) {
+        web.evaluateJavascript(code, null)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        BleLink.onLine = { line ->
+            js("window.__anuLine&&window.__anuLine(" + JSONObject.quote(line) + ")")
+        }
+        BleLink.onState = {
+            js("window.__anuResume&&window.__anuResume()")
+        }
+        BleLink.connect(this)
+        js("window.__anuResume&&window.__anuResume()")
+    }
+
+    override fun onPause() {
+        super.onPause()
+        BleLink.onLine = null
+        BleLink.onState = null
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        moveTaskToBack(true)
     }
 
     private fun askPerms() {
@@ -107,19 +98,64 @@ class MainActivity : Activity() {
         return s != null && s.contains(packageName)
     }
 
-    private fun refresh() {
-        status.text = "Notification access: " + (if (listenerOn()) "ON" else "OFF") +
-            "\nBluetooth: " + BleLink.status
-    }
+    /** Functions the Anu web page can call. */
+    inner class Bridge {
+        @JavascriptInterface
+        fun send(line: String): Boolean = BleLink.send(line)
 
-    override fun onResume() {
-        super.onResume()
-        BleLink.connect(this)
-        h.post(tick)
-    }
+        @JavascriptInterface
+        fun connect() {
+            runOnUiThread {
+                askPerms()
+                BleLink.connect(this@MainActivity, true)
+            }
+        }
 
-    override fun onPause() {
-        super.onPause()
-        h.removeCallbacks(tick)
+        @JavascriptInterface
+        fun disconnect() {
+            runOnUiThread { BleLink.disconnect() }
+        }
+
+        @JavascriptInterface
+        fun isConnected(): Boolean = BleLink.connected
+
+        @JavascriptInterface
+        fun statusText(): String = BleLink.status
+
+        @JavascriptInterface
+        fun notifAccessOn(): Boolean = listenerOn()
+
+        @JavascriptInterface
+        fun openNotifAccess() {
+            runOnUiThread { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        }
+
+        @JavascriptInterface
+        fun openBattery() {
+            runOnUiThread { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        }
+
+        @JavascriptInterface
+        fun getApps(): String {
+            val arr = JSONArray()
+            for (a in Prefs.APPS) {
+                arr.put(JSONObject().put("label", a.label).put("on", Prefs.enabled(this@MainActivity, a)))
+            }
+            return arr.toString()
+        }
+
+        @JavascriptInterface
+        fun setApp(label: String, on: Boolean) {
+            val a = Prefs.APPS.firstOrNull { it.label == label }
+            if (a != null) Prefs.setEnabled(this@MainActivity, a, on)
+        }
+
+        @JavascriptInterface
+        fun findPhone(on: Boolean) {
+            PhoneActions.find(applicationContext, on)
+        }
+
+        @JavascriptInterface
+        fun isFinding(): Boolean = PhoneActions.finding
     }
 }

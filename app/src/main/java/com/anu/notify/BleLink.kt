@@ -12,23 +12,40 @@ import android.os.Looper
 import android.os.ParcelUuid
 import java.util.UUID
 
-/** One Bluetooth link to the ESP32 "Anu Buddy" (Nordic UART, write only). */
+/** The one Bluetooth link to the ESP32 "Anu Buddy" (Nordic UART). */
+@Suppress("DEPRECATION")
 @SuppressLint("MissingPermission")
 object BleLink {
     private val SERVICE: UUID = UUID.fromString("6E400001-B5A3-F393-E0A9-E50E24DCCA9E")
     private val RX: UUID = UUID.fromString("6E400002-B5A3-F393-E0A9-E50E24DCCA9E")
+    private val TX: UUID = UUID.fromString("6E400003-B5A3-F393-E0A9-E50E24DCCA9E")
+    private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var app: Context
     private var gatt: BluetoothGatt? = null
     private var rx: BluetoothGattCharacteristic? = null
     private var scanning = false
+    private var manualOff = false
     private var mtu = 23
     private val queue = kotlin.collections.ArrayDeque<ByteArray>()
     private var busy = false
+    private val rxBuf = StringBuilder()
 
-    @Volatile var status = "Not connected"
+    /** Lines sent by the ESP (called on the main thread). */
+    var onLine: ((String) -> Unit)? = null
+    /** Connection status changed (called on the main thread). */
+    var onState: (() -> Unit)? = null
+
+    @Volatile
+    var status = "Not connected"
+        private set
     val connected: Boolean get() = rx != null
+
+    private fun updateStatus(s: String) {
+        status = s
+        main.post { onState?.invoke() }
+    }
 
     private fun hasPerms(c: Context): Boolean {
         val need = if (Build.VERSION.SDK_INT >= 31)
@@ -37,24 +54,33 @@ object BleLink {
         return need.all { c.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
     }
 
-    fun connect(ctx: Context) {
+    fun connect(ctx: Context, force: Boolean = false) {
         app = ctx.applicationContext
+        if (force) manualOff = false
+        if (manualOff) return
         if (gatt != null || scanning) return
-        if (!hasPerms(app)) { status = "Bluetooth permission needed"; return }
+        if (!hasPerms(app)) { updateStatus("Bluetooth permission needed"); return }
         val adapter = (app.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
-        if (adapter == null || !adapter.isEnabled) { status = "Turn Bluetooth on"; return }
+        if (adapter == null || !adapter.isEnabled) { updateStatus("Turn Bluetooth on"); return }
         val scanner = adapter.bluetoothLeScanner ?: return
         val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE)).build()
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_BALANCED).build()
         scanning = true
-        status = "Searching for Anu Buddy..."
+        updateStatus("Searching for Anu Buddy...")
         scanner.startScan(listOf(filter), settings, scanCb)
         main.postDelayed(scanTimeout, 15000)
     }
 
+    fun disconnect() {
+        manualOff = true
+        stopScan()
+        val g = gatt
+        if (g != null) g.disconnect() else updateStatus("Disconnected")
+    }
+
     private val scanTimeout = Runnable {
         stopScan()
-        status = "Anu Buddy not found (is it on?)"
+        updateStatus("Anu Buddy not found (is it on?)")
         main.postDelayed({ connect(app) }, 30000)
     }
 
@@ -72,12 +98,12 @@ object BleLink {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             if (!scanning) return
             stopScan()
-            status = "Connecting..."
+            updateStatus("Connecting...")
             gatt = result.device.connectGatt(app, false, gattCb, BluetoothDevice.TRANSPORT_LE)
         }
         override fun onScanFailed(errorCode: Int) {
             scanning = false
-            status = "Scan failed ($errorCode)"
+            updateStatus("Scan failed ($errorCode)")
         }
     }
 
@@ -85,16 +111,17 @@ object BleLink {
         override fun onConnectionStateChange(g: BluetoothGatt, st: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED) {
                 gatt = g
-                status = "Connected, setting up..."
+                updateStatus("Connecting...")
                 if (!g.requestMtu(185)) g.discoverServices()
             } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                 g.close()
                 gatt = null
                 rx = null
                 mtu = 23
+                rxBuf.setLength(0)
                 synchronized(queue) { queue.clear(); busy = false }
-                status = "Disconnected"
-                main.postDelayed({ connect(app) }, 4000)
+                updateStatus("Disconnected")
+                if (!manualOff) main.postDelayed({ connect(app) }, 4000)
             }
         }
 
@@ -104,14 +131,65 @@ object BleLink {
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, st: Int) {
-            rx = g.getService(SERVICE)?.getCharacteristic(RX)
-            status = if (rx != null) "Connected" else "Anu Buddy service not found"
+            val svc = g.getService(SERVICE)
+            val r = svc?.getCharacteristic(RX)
+            val t = svc?.getCharacteristic(TX)
+            if (r == null) {
+                updateStatus("Anu Buddy service not found")
+                return
+            }
+            rx = r
+            updateStatus("Connected")
+            val d = t?.getDescriptor(CCCD)
+            if (t != null && d != null) {
+                g.setCharacteristicNotification(t, true)
+                synchronized(queue) { busy = true }
+                val ok = if (Build.VERSION.SDK_INT >= 33) {
+                    g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothStatusCodes.SUCCESS
+                } else {
+                    d.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                    g.writeDescriptor(d)
+                }
+                if (!ok) synchronized(queue) { busy = false }
+            }
+        }
+
+        override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, st: Int) {
+            synchronized(queue) { busy = false }
+            pump()
         }
 
         override fun onCharacteristicWrite(g: BluetoothGatt, c: BluetoothGattCharacteristic, st: Int) {
             synchronized(queue) { busy = false }
             pump()
         }
+
+        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
+            feed(value)
+        }
+
+        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
+            if (Build.VERSION.SDK_INT < 33) {
+                val v = c.value
+                if (v != null) feed(v)
+            }
+        }
+    }
+
+    private fun feed(b: ByteArray) {
+        rxBuf.append(String(b, Charsets.UTF_8))
+        while (true) {
+            val i = rxBuf.indexOf("\n")
+            if (i < 0) break
+            val line = rxBuf.substring(0, i).trim()
+            rxBuf.delete(0, i + 1)
+            if (line.isNotEmpty()) handleLine(line)
+        }
+    }
+
+    private fun handleLine(l: String) {
+        try { PhoneActions.handle(app, l) } catch (_: Exception) {}
+        main.post { onLine?.invoke(l) }
     }
 
     /** Keep only plain characters the OLED font can show. */
@@ -133,7 +211,7 @@ object BleLink {
     fun send(line: String): Boolean {
         if (rx == null) return false
         val maxBytes = mtu - 3
-        var b = (line + "\n").toByteArray(Charsets.US_ASCII)
+        var b = (line + "\n").toByteArray(Charsets.UTF_8)
         if (b.size > maxBytes) {
             b = b.copyOf(maxBytes)
             b[maxBytes - 1] = '\n'.code.toByte()
@@ -155,12 +233,9 @@ object BleLink {
             g.writeCharacteristic(c, data, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) ==
                 BluetoothStatusCodes.SUCCESS
         } else {
-            @Suppress("DEPRECATION")
-            run {
-                c.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
-                c.value = data
-                g.writeCharacteristic(c)
-            }
+            c.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+            c.value = data
+            g.writeCharacteristic(c)
         }
         if (!ok) synchronized(queue) { busy = false }
     }
