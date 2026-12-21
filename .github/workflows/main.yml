@@ -12,11 +12,29 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.9
-      - run: gradle assembleDebug --no-daemon
+          gradle-version: 8.13
+      - name: Build test APK
+        run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: AnuNotify-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+      - name: Build Play Store bundle (only if signing secrets exist)
+        env:
+          KS_B64: ${{ secrets.ANU_KEYSTORE_BASE64 }}
+          ANU_KEYSTORE_PASSWORD: ${{ secrets.ANU_KEYSTORE_PASSWORD }}
+          ANU_KEY_PASSWORD: ${{ secrets.ANU_KEY_PASSWORD }}
+          ANU_KEY_ALIAS: ${{ secrets.ANU_KEY_ALIAS }}
+        run: |
+          if [ -z "$KS_B64" ]; then echo "No signing secrets found, skipping Play bundle"; exit 0; fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/anu-upload.jks"
+          export ANU_KEYSTORE_FILE="$RUNNER_TEMP/anu-upload.jks"
+          gradle bundleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Anu-Play-AAB
+          path: app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: ignore
