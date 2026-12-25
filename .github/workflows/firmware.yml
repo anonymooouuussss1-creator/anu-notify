@@ -1,0 +1,30 @@
+name: Build Firmware
+on:
+  push:
+    paths: ['firmware/**', '.github/workflows/firmware.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  firmware:
+    runs-on: ubuntu-latest
+    env:
+      INDEX: https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Install ESP32 and libraries
+        run: |
+          arduino-cli core update-index --additional-urls "$INDEX"
+          arduino-cli core install esp32:esp32@3.3.0 --additional-urls "$INDEX"
+          arduino-cli lib install U8g2
+      - name: Compile
+        run: |
+          arduino-cli compile --fqbn esp32:esp32:esp32c3:CDCOnBoot=cdc,PartitionScheme=min_spiffs --output-dir out firmware/AnuBuddy
+          cp out/AnuBuddy.ino.bin AnuBuddy.bin
+      - name: Publish for the app
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view firmware || gh release create firmware --title "Anu firmware" --notes "Latest device software"
+          gh release upload firmware AnuBuddy.bin --clobber
