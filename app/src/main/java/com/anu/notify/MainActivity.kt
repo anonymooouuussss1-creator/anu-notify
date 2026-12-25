@@ -12,6 +12,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.widget.FrameLayout
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
@@ -85,8 +88,47 @@ class MainActivity : Activity() {
         }
         web.loadUrl("file:///android_asset/index.html")
 
+        BleLink.onOta = { msg, done ->
+            if (done) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            showOta(msg)
+        }
+
         askPerms()
         BleLink.connect(this)
+    }
+
+    private fun showOta(msg: String) {
+        js("window.__anuOta&&window.__anuOta(" + JSONObject.quote(msg) + ")")
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        super.onActivityResult(code, result, data)
+        if (code != PICK_BIN || result != RESULT_OK) return
+        val uri = data?.data ?: return
+        try {
+            val name = fileName(uri).lowercase()
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            val wrong = !name.endsWith(".bin") || name.contains("bootloader") ||
+                name.contains("partitions") || name.contains("merged")
+            if (wrong || bytes == null || bytes.size < 200_000 || bytes.size > 0x1E0000 ||
+                bytes[0] != 0xE9.toByte()
+            ) {
+                showOta("Wrong file. Choose the file ending in .ino.bin")
+                return
+            }
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            BleLink.startUpdate(bytes)
+        } catch (_: Exception) {
+            showOta("Could not read that file.")
+        }
+    }
+
+    private fun fileName(uri: Uri): String {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+            if (it.moveToFirst()) return it.getString(0) ?: ""
+        }
+        return uri.lastPathSegment ?: ""
     }
 
     private fun js(code: String) {
@@ -138,6 +180,8 @@ class MainActivity : Activity() {
         val s = Settings.Secure.getString(contentResolver, "enabled_notification_listeners")
         return s != null && s.contains(packageName)
     }
+
+    private val PICK_BIN = 42
 
     /** Functions the Anu web page can call. */
     inner class Bridge {
@@ -194,6 +238,17 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun findPhone(on: Boolean) {
             PhoneActions.find(applicationContext, on)
+        }
+
+        @JavascriptInterface
+        fun pickFirmware() {
+            runOnUiThread {
+                if (BleLink.updating) return@runOnUiThread
+                val i = Intent(Intent.ACTION_OPEN_DOCUMENT)
+                i.addCategory(Intent.CATEGORY_OPENABLE)
+                i.type = "*/*"
+                startActivityForResult(i, PICK_BIN)
+            }
         }
 
         @JavascriptInterface
