@@ -18,7 +18,7 @@
     4 tap jaldi  = GAME start
     Menu mein    = tap = agla icon, lamba dabao (long press) = open
     Game mein    = tap = jump, 1.5 sec dabake rakho = game se bahar
-    Power on     = "Anu" naam wali splash screen
+    Power on     = "ANU" naam wali splash screen
 
   LIBRARIES
     U8g2 (by oliver)
