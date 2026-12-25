@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Anu</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f3ff">
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--bg:#f6f3ff;--card:#fff;--ink:#1b1230;--mut:#6f6785;--pu:#5b2fc9;--soft:#ebe0f7;--line:#e4dcf3;--ok:#2fb36a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,"Segoe UI",Roboto,sans-serif}
+body{padding:env(safe-area-inset-top) 0 calc(86px + env(safe-area-inset-bottom))}
+main{max-width:560px;margin:auto;padding:0 18px}
+.top{text-align:center;font-size:30px;font-weight:800;letter-spacing:-.02em;padding:18px 0 14px;color:#2a0f66}
+.top i{display:block;width:70px;height:4px;border-radius:4px;background:#b07ae0;margin:4px auto 0}
+section{display:none}section.act{display:block}
+h2{font-size:20px;margin:26px 0 10px}
+.pg{font-size:34px;font-weight:800;margin:6px 0 2px}.sub{color:var(--mut);margin:0 0 6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:18px;margin-bottom:14px}
+.hero{background:linear-gradient(160deg,#3a1b8c,#7d37c4);color:#fff;border:0;border-radius:32px;padding:22px 18px 18px;text-align:center}
+.hero .hi{text-align:left}.hero small{opacity:.75;font-size:15px}.hero b{display:block;font-size:30px}
+.dev{background:#8f5fe0;width:190px;margin:14px auto 10px;padding:14px;border-radius:30px;box-shadow:0 10px 26px #1b0a4d88}
+canvas{display:block;width:100%;image-rendering:pixelated;background:#06040c;border-radius:12px}
+.stat{font-size:28px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px}
+.dot{width:12px;height:12px;border-radius:50%;background:#bbb}.on .dot{background:#4be08c}
+.hero p{margin:4px 0 14px;opacity:.85}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.tile{background:#ffffff1f;border:1px solid #ffffff2e;border-radius:20px;padding:12px;text-align:left}
+.tile small{display:block;opacity:.7;font-size:13px}.tile b{font-size:19px;margin:0}
+button{font:inherit;color:var(--ink);cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #9b72ee;outline-offset:2px}
+.pill{background:var(--soft);color:#3b1c85;font-weight:700;border-radius:999px;padding:14px 18px;width:100%}
+.pill.solid{background:var(--pu);color:#fff}.pill.hero-b{background:#fff;color:#3a1b8c;margin-top:14px}
+.pill.red{background:#fde8e6;color:#b3261e}
+.qa{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.qa button{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px 0;font-weight:600;font-size:14px}
+.qa span{display:block;font-size:22px;margin-bottom:4px}
+.faces{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fc{background:var(--card);border:2px solid transparent;border-radius:22px;padding:10px 10px 12px;font-weight:700}
+.fc canvas{margin-bottom:8px}.fc.sel{border-color:#8a63e6}
+.seg{display:flex;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.seg button{flex:1;padding:14px 0;font-weight:600;border-right:1px solid var(--line)}.seg button:last-child{border:0}
+.seg button.sel{background:var(--soft);color:#3b1c85}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips button{flex:1 1 28%;padding:12px 6px;border-radius:14px;background:#f3eefb;font-weight:600;font-size:14px}
+.chips button.sel{background:var(--pu);color:#fff}
+label.f{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+select,input[type=text]{width:100%;font:inherit;color:var(--ink);background:#f3eefb;border:0;border-radius:16px;padding:15px}
+.note{color:var(--mut);font-size:14px;line-height:1.45;margin:10px 2px 0}
+.warn{background:#fff6e5;border:1px solid #f0cf8c;border-radius:14px;padding:12px;font-size:14px;margin-top:12px}
+.row{display:flex;gap:10px;align-items:center}.row input{flex:1}.row button{flex:none;width:auto;padding:14px 20px}
+.sw{display:flex;justify-content:space-between;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.sw:last-child{border:0}.sw b{display:block}.sw small{color:var(--mut)}
+.tg{width:52px;height:30px;border-radius:15px;background:#ddd5ec;position:relative;flex:none}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.15s}
+.tg.on{background:var(--pu)}.tg.on::after{left:25px}
+.todo{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.todo span{flex:1}.todo.done span{text-decoration:line-through;color:var(--mut)}.todo b{color:var(--pu);width:22px}
+.todo button{color:#b3261e;font-size:18px;padding:4px 8px}
+nav{position:fixed;left:0;right:0;bottom:0;background:#fffffff0;border-top:1px solid var(--line);display:flex;padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:6px}
+nav button{flex:1;padding:8px 0;border-radius:18px;color:var(--mut);font-weight:600;font-size:13px}
+nav button span{display:block;font-size:22px}nav button.act{background:var(--soft);color:#3b1c85}
+#toast{position:fixed;left:50%;bottom:calc(96px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#2a0f66;color:#fff;padding:11px 18px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:.2s;max-width:90%;text-align:center}
+#toast.show{opacity:1}
+#find{display:none;position:fixed;inset:0;background:#3a1b8c;color:#fff;z-index:9;flex-direction:column;align-items:center;justify-content:center;gap:22px;text-align:center;padding:30px}
+#find.show{display:flex}#find h2{font-size:30px;margin:0}
+#find button{background:#fff;color:#3a1b8c;font-weight:800;border-radius:999px;padding:16px 36px;font-size:18px}
+</style>
+</head>
+<body>
+<main>
+<div class="top">Anu<i></i></div>
+
+<section id="s-home" class="act">
+ <div class="card hero" id="hero">
+  <div class="hi"><small id="greet">Hello</small><b>Your Anu</b></div>
+  <div class="dev"><canvas id="pv" width="128" height="64"></canvas></div>
+  <div class="stat"><span class="dot"></span><span id="st">Not connected</span></div>
+  <p id="st2">Tap Connect to pair with your Anu.</p>
+  <div class="tiles">
+   <div class="tile"><small>Brightness</small><b id="tB">70%</b></div>
+   <div class="tile"><small>Face</small><b id="tF">Smile</b></div>
+   <div class="tile"><small>Screen</small><b id="tS">On</b></div>
+  </div>
+  <button class="pill hero-b" id="cbtn">Connect</button>
+ </div>
+ <h2>Quick actions</h2>
+ <div class="qa">
+  <button id="qOff"><span>🌙</span>Screen</button>
+  <button id="qHi"><span>💜</span>Say hi</button>
+  <button id="qNext"><span>🔁</span>Face</button>
+  <button id="qGame"><span>🎮</span>Game</button>
+ </div>
+ <div id="otaBox" style="display:none">
+  <h2>Software update</h2>
+  <div class="card">
+   <button class="pill solid" id="otaBtn">Update device</button>
+   <p class="note" id="otaMsg">Needs internet. Keep the phone near Anu and this app open.</p>
+  </div>
+ </div>
+ <h2>Device</h2>
+ <div class="card"><b>Model</b><div class="note" style="margin:2px 0 0">Anu Buddy · ESP32-C3 · Bluetooth name ESP32-Buddy</div></div>
+ <p class="note">Tap the device once for the next face, twice for the menu, four times quickly for the game.</p>
+</section>
+
+<section id="s-faces">
+ <div class="pg">Faces</div><p class="sub">Choose how Anu looks</p>
+ <div class="faces" id="faces"></div>
+ <h2>Your text</h2>
+ <div class="card">
+  <canvas id="tp" width="128" height="64"></canvas>
+  <div class="row" style="margin-top:12px"><input type="text" id="txt" maxlength="21" placeholder="Write your text (21 characters)"><button class="pill solid" id="sendTxt">Send</button></div>
+  <button class="pill" id="clrTxt" style="margin-top:10px">Remove text</button>
+  <label class="f">Text style</label><div class="chips" id="styles"></div>
+ </div>
+ <h2>Background theme</h2>
+ <div class="card"><div class="chips" id="themes"></div></div>
+ <h2>Screen brightness</h2>
+ <div class="card"><div class="seg" id="bseg"></div></div>
+ <h2>Sleep</h2>
+ <div class="card">
+  <label class="f" style="margin-top:0">Show face for</label><select id="wake"></select>
+  <label class="f">Then show text for</label><select id="txtime"></select>
+  <div class="warn">After this time the screen turns off and Anu stays connected. A tap turns it back on.</div>
+  <div class="row" style="margin-top:12px"><button class="pill" id="sleepOn">Screen off now</button><button class="pill" id="sleepOff">Screen on</button></div>
+ </div>
+ <div class="card" style="display:flex;gap:14px;align-items:center"><span style="font-size:32px">🎮</span><p class="note" style="margin:0">Tap Anu 4 times to play the runner game. Tap to jump, hold 1.5 seconds to exit.</p></div>
+</section>
+
+<section id="s-alerts">
+ <div class="pg">Alerts</div><p class="sub">What Anu shows from your phone</p>
+ <div class="card">
+  <div class="sw"><div><b>Incoming calls</b><small>Show alert on Anu</small></div><button class="tg" data-k="CALL" aria-label="Incoming calls"></button></div>
+  <div class="sw"><div><b>SMS messages</b><small>Show alert on Anu</small></div><button class="tg" data-k="SMS" aria-label="SMS messages"></button></div>
+  <div class="sw"><div><b>Phone battery</b><small>Warn when low</small></div><button class="tg" data-k="PBAT" aria-label="Phone battery alert"></button></div>
+ </div>
+ <div class="card"><b>Low battery level</b>
+  <label class="f">Warn when phone is below</label><select id="low"></select>
+ </div>
+ <button class="pill solid" id="tRing" style="margin-bottom:10px">Send test call alert</button>
+ <div class="row"><button class="pill" id="tMsg" style="flex:1">Test SMS</button><button class="pill" id="tBat" style="flex:1">Test battery</button></div>
+ <div id="nativeAlerts" style="display:none">
+  <h2>Notifications from your phone</h2>
+  <div class="card">
+   <div class="sw"><div><b>Notification access</b><small id="naState">Checking…</small></div><button class="pill solid" id="naBtn" style="width:auto;padding:10px 16px">Allow</button></div>
+   <div id="appSw"></div>
+  </div>
+  <button class="pill" id="battBtn" style="margin-bottom:10px">Keep Anu running in background</button>
+  <p class="note">Anu shows new WhatsApp, Instagram and other app notifications, and rings for real incoming calls. English letters and numbers only. Anu reads your notifications and call status only to show them on your Anu device. Nothing is stored or sent online.</p>
+ </div>
+ <p class="note" id="webNote">A web app cannot read your real calls or messages, so these are test alerts only.</p>
+</section>
+
+<section id="s-tasks">
+ <div class="pg">Tasks</div><p class="sub">To-dos on your Anu</p>
+ <h2 style="margin-top:14px">To-do</h2>
+ <div class="card">
+  <div id="tl"></div>
+  <div class="row" style="margin-top:12px"><input type="text" id="tin" maxlength="20" placeholder="New to-do (20 characters)"><button class="pill solid" id="tadd">Add</button></div>
+  <button class="pill" id="tsend" style="margin-top:10px">Send list to Anu</button>
+  <button class="pill red" id="tclr" style="margin-top:10px">Clear all</button>
+ </div>
+ <p class="note">Double tap Anu and choose To-Do. Hold an item to tick it off, and the tick shows here. Anu holds 6 to-dos. The screen shows English letters and numbers only.</p>
+</section>
+</main>
+
+<nav id="nav">
+ <button class="act" data-t="home"><span>🐾</span>Home</button>
+ <button data-t="faces"><span>✨</span>Faces</button>
+ <button data-t="alerts"><span>🔔</span>Alerts</button>
+ <button data-t="tasks"><span>✅</span>Tasks</button>
+</nav>
+<div id="toast"></div>
+<div id="find"><h2>Anu is looking for this phone</h2><p>Your phone is ringing.</p><button id="stopFind">I found it</button></div>
+
+<script>
+const SVC="6e400001-b5a3-f393-e0a9-e50e24dcca9e",RX="6e400002-b5a3-f393-e0a9-e50e24dcca9e",TX="6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+let dev,rx,tx,buf="",tasks=[],done=0,audio,beepT,face=0,bright=70,asleep=false,text="",style=0;
+const FN=["Smile","Love","Wink","Cool","Laugh","Sleepy","Kiss","Surprised","Stars"];
+const STYLES=["Normal","Big","Scroll","Blink","Box","Wave"],THEMES=["Off","Orbit","Corners","Border run","Twinkle","Spinners"];
+
+/* ---- face drawing (mirrors the device screen) ---- */
+function drawFace(c,f,beat){
+ const x=c.getContext("2d");x.clearRect(0,0,128,64);x.fillStyle=x.strokeStyle="#eceaff";x.lineWidth=3;
+ const rr=(a,b,w,h,r)=>{x.beginPath();x.roundRect(a,b,w,h,r);x.fill()};
+ const eye=a=>rr(a-11,12,22,28,7);
+ const up=a=>{x.beginPath();x.ellipse(a,31,10,8,0,Math.PI,2*Math.PI);x.stroke()};
+ const lo=a=>{x.beginPath();x.ellipse(a,22,10,7,0,0,Math.PI);x.stroke()};
+ const disc=(a,b,r)=>{x.beginPath();x.arc(a,b,r,0,7);x.fill()};
+ const heart=(a,b,r)=>{disc(a-r,b,r);disc(a+r,b,r);x.beginPath();x.moveTo(a-2*r,b+1);x.lineTo(a+2*r,b+1);x.lineTo(a,b+2*r+2);x.fill()};
+ const star=(a,b,r)=>{const d=r*2/3;x.lineWidth=2;x.beginPath();[[-r,0,r,0],[0,-r,0,r],[-d,-d,d,d],[-d,d,d,-d]].forEach(l=>{x.moveTo(a+l[0],b+l[1]);x.lineTo(a+l[2],b+l[3])});x.stroke();x.lineWidth=3};
+ const L=38,R=90,Y=26;
+ switch(f){
+ case 0:eye(L);eye(R);break;
+ case 1:heart(L,Y-6,beat?8:7);heart(R,Y-6,beat?8:7);break;
+ case 2:eye(L);up(R);break;
+ case 3:rr(L-16,Y-9,32,20,4);rr(R-16,Y-9,32,20,4);x.fillRect(L+16,Y-6,R-L-32,4);x.fillStyle="#06040c";x.fillRect(L-11,Y-6,6,2);x.fillRect(R-11,Y-6,6,2);break;
+ case 4:up(L);up(R);break;
+ case 5:lo(L);lo(R);x.font="10px monospace";x.fillText("z",104,12);x.fillText("Z",112,7);break;
+ case 6:eye(L);up(R);heart(64,46,3);break;
+ case 7:x.lineWidth=2;[L,R].forEach(a=>{x.beginPath();x.arc(a,Y,13,0,7);x.stroke()});disc(L,Y,beat?5:4);disc(R,Y,beat?5:4);break;
+ case 8:star(L,Y,beat?13:9);star(R,Y,beat?9:13);break;
+ }
+}
+function drawText(c,t){
+ const x=c.getContext("2d");x.clearRect(0,0,128,64);x.fillStyle="#eceaff";x.textAlign="center";
+ x.font=(style===1?"bold 18px":"bold 13px")+" system-ui";x.fillText(t||"Your text here",64,38,124);x.textAlign="start";
+}
+let tick=0;
+setInterval(()=>{tick++;const b=tick%2;drawFace($("#pv"),asleep?-1:face,b);},500);
+function redrawHero(){drawFace($("#pv"),asleep?-1:face,0);$("#tB").textContent=bright+"%";$("#tF").textContent=FN[face];$("#tS").textContent=asleep?"Sleeping":"On"}
+function redrawText(){drawText($("#tp"),text)}
+
+/* ---- UI helpers ---- */
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("show"),2400)}
+function setConn(on,a,b){$("#hero").classList.toggle("on",on);$("#st").textContent=a;$("#st2").textContent=b;$("#cbtn").textContent=on?"Disconnect":"Connect"}
+function markSel(sel,i){$$(sel+" button").forEach((b,n)=>b.classList.toggle("sel",n===i))}
+function markFace(i){face=i;$$("#faces .fc").forEach((b,n)=>b.classList.toggle("sel",n===i));redrawHero()}
+function setOpt(id,v){const s=$(id);if(![...s.options].some(o=>+o.value===v)){const o=new Option(v+" sec",v);s.add(o)}s.value=v}
+const h=new Date().getHours();$("#greet").textContent=h<5||h>=21?"Good night":h<12?"Good morning":h<17?"Good afternoon":"Good evening";
+
+FN.forEach((n,i)=>{const b=document.createElement("button");b.className="fc";b.innerHTML='<canvas width="128" height="64"></canvas>'+n;drawFace(b.firstChild,i,0);b.onclick=()=>{send("FACE:"+i);markFace(i)};$("#faces").append(b)});
+STYLES.forEach((s,i)=>{const b=document.createElement("button");b.textContent=s;b.onclick=()=>{style=i;send("STYLE:"+i);markSel("#styles",i);redrawText()};$("#styles").append(b)});
+THEMES.forEach((s,i)=>{const b=document.createElement("button");b.textContent=s;b.onclick=()=>{send("THEME:"+i);markSel("#themes",i)};$("#themes").append(b)});
+[20,40,60,80,100].forEach(v=>{const b=document.createElement("button");b.textContent=v+"%";b.onclick=()=>setBright(v);$("#bseg").append(b)});
+[[0,"Always on"],[30,"30 seconds"],[60,"1 minute"],[180,"3 minutes"],[300,"5 minutes"]].forEach(o=>$("#wake").add(new Option(o[1],o[0])));
+[[10,"10 seconds"],[15,"15 seconds"],[30,"30 seconds"],[60,"1 minute"],[120,"2 minutes"]].forEach(o=>$("#txtime").add(new Option(o[1],o[0])));
+[10,15,20,30,40,50].forEach(v=>$("#low").add(new Option("At "+v+"%",v)));
+$("#wake").value=60;$("#txtime").value=30;$("#low").value=20;
+function setBright(v){bright=v;send("BRIGHT:"+v);markSel("#bseg",[20,40,60,80,100].indexOf(v));redrawHero()}
+markSel("#bseg",-1);redrawText();redrawHero();
+
+/* ---- Bluetooth ---- */
+async function send(line){
+ if(window.AnuNative){if(!AnuNative.isConnected()){toast("Connect to your Anu first");return false}return AnuNative.send(line)}
+ if(!rx){toast("Connect to your Anu first");return false}
+ const d=new TextEncoder().encode(line+"\n");
+ try{for(let i=0;i<d.length;i+=20){const c=d.slice(i,i+20);rx.writeValueWithoutResponse?await rx.writeValueWithoutResponse(c):await rx.writeValue(c)}return true}
+ catch(e){toast("Send failed: "+e.message);return false}
+}
+async function connect(){
+ if(window.AnuNative){setConn(false,"Searching…","Looking for Anu nearby.");AnuNative.connect();return}
+ if(!navigator.bluetooth){toast("Web Bluetooth is not available. Use Chrome on Android.");return}
+ try{
+  setConn(false,"Searching…","Looking for Anu nearby.");
+  dev=await navigator.bluetooth.requestDevice({filters:[{services:[SVC]},{name:"ESP32-Buddy"}],optionalServices:[SVC]});
+  dev.addEventListener("gattserverdisconnected",()=>{rx=tx=null;setConn(false,"Disconnected","Tap Connect to pair again.")});
+  const srv=await dev.gatt.connect(),sv=await srv.getPrimaryService(SVC);
+  rx=await sv.getCharacteristic(RX);tx=await sv.getCharacteristic(TX);
+  await tx.startNotifications();tx.addEventListener("characteristicvaluechanged",onData);
+  setConn(true,"Connected","Ready for your alerts");
+  setTimeout(()=>send("STATE"),600);
+ }catch(e){setConn(false,"Not connected","Tap Connect to pair with your Anu.");if(e.name!=="NotFoundError")toast("Could not connect: "+e.message)}
+}
+function onData(e){
+ buf+=new TextDecoder().decode(e.target.value);let i;
+ while((i=buf.indexOf("\n"))>=0){const l=buf.slice(0,i).trim();buf=buf.slice(i+1);if(l)handle(l)}
+}
+function handle(l){
+ const p=l.indexOf(":"),c=p<0?l:l.slice(0,p),v=p<0?"":l.slice(p+1);
+ if(c==="STATE")applyState(v);
+ else if(c==="FACE")markFace(+v);
+ else if(c==="SLEEP"){asleep=v==="1";redrawHero()}
+ else if(c==="FINDPHONE")v==="1"?startFind():stopFind(false);
+ else if(c==="TDONE"){const[a,b]=v.split(":").map(Number);done=b?done|(1<<a):done&~(1<<a);drawTasks()}
+ else if(c==="MUSIC"){if(!window.AnuNative)toast("Music buttons can't control other apps from a web app")}
+ else if(c==="ERR")toast("Anu did not understand: "+v);
+}
+function applyState(s){
+ const o={};s.split(";").forEach(x=>{const k=x.indexOf("=");if(k>0)o[x.slice(0,k)]=x.slice(k+1)});
+ if(o.FACE!==undefined)markFace(+o.FACE);
+ if(o.TEXT!==undefined){text=o.TEXT;$("#txt").value=text}
+ if(o.STYLE!==undefined){style=+o.STYLE;markSel("#styles",style)}
+ if(o.THEME!==undefined)markSel("#themes",+o.THEME);
+ if(o.BRIGHT!==undefined){bright=+o.BRIGHT;markSel("#bseg",[20,40,60,80,100].indexOf(bright))}
+ if(o.SLEEP!==undefined)asleep=o.SLEEP==="1";
+ if(o.WAKE!==undefined)setOpt("#wake",+o.WAKE);
+ if(o.TXTIME!==undefined)setOpt("#txtime",+o.TXTIME);
+ if(o.LOWBATT!==undefined)setOpt("#low",+o.LOWBATT);
+ ["CALL","SMS","PBAT"].forEach(k=>{if(o[k]!==undefined)$(`.tg[data-k=${k}]`).classList.toggle("on",o[k]==="1")});
+ redrawHero();redrawText();toast("Anu settings loaded");
+}
+
+/* ---- actions ---- */
+$("#sendTxt").onclick=()=>{text=$("#txt").value.trim().replace(/[\r\n]+/g," ");send("TEXT:"+text);redrawText()};
+$("#txt").oninput=e=>{text=e.target.value;redrawText()};
+$("#clrTxt").onclick=()=>{$("#txt").value="";text="";send("TEXT:");redrawText()};
+$("#wake").onchange=()=>send("WAKE:"+$("#wake").value);
+$("#txtime").onchange=()=>send("TXTIME:"+$("#txtime").value);
+$("#sleepOn").onclick=()=>{send("SLEEP:1");asleep=true;redrawHero()};
+$("#sleepOff").onclick=()=>{send("SLEEP:0");asleep=false;redrawHero()};
+$("#qOff").onclick=()=>{asleep=!asleep;send("SLEEP:"+(asleep?1:0));redrawHero()};
+$("#qHi").onclick=()=>{text="Hi!";$("#txt").value=text;send("TEXT:Hi!");redrawText()};
+$("#qNext").onclick=()=>{const n=(face+1)%9;send("FACE:"+n);markFace(n)};
+$("#qGame").onclick=()=>send("GAME");
+$$(".tg").forEach(b=>b.onclick=()=>{const on=!b.classList.contains("on");b.classList.toggle("on",on);send(b.dataset.k+":"+(on?1:0))});
+$("#low").onchange=()=>send("LOWBATT:"+$("#low").value);
+$("#tRing").onclick=()=>send("RING");$("#tMsg").onclick=()=>send("MSG");$("#tBat").onclick=()=>send("PBATT:"+Math.max(1,+$("#low").value-1));
+
+function drawTasks(){
+ const box=$("#tl");box.innerHTML="";
+ if(!tasks.length){box.innerHTML='<p class="note" style="margin:0">No to-dos yet. Add one below.</p>';return}
+ tasks.forEach((t,i)=>{const d=document.createElement("div"),ok=(done>>i)&1;d.className="todo"+(ok?" done":"");
+  d.innerHTML=`<b>${ok?"✓":"○"}</b><span></span><button aria-label="Remove">✕</button>`;
+  d.querySelector("span").textContent=t;
+  d.querySelector("button").onclick=()=>{tasks.splice(i,1);done=0;drawTasks()};box.append(d)});
+}
+$("#tadd").onclick=()=>{const v=$("#tin").value.trim().replace(/\|/g,"/");if(!v)return;if(tasks.length>=6){toast("Anu holds 6 to-dos");return}tasks.push(v);$("#tin").value="";drawTasks()};
+$("#tsend").onclick=async()=>{if(!await send("TODOCLR"))return;for(const t of tasks)await send("TODOADD:"+t);done=0;drawTasks();toast("To-do list sent")};
+$("#tclr").onclick=()=>{tasks=[];done=0;drawTasks();send("TODOCLR")};
+drawTasks();
+
+function startFind(){
+ $("#find").classList.add("show");
+ if(window.AnuNative)return;
+ try{audio=audio||new(window.AudioContext||window.webkitAudioContext)();audio.resume();clearInterval(beepT);
+  const beep=()=>{const o=audio.createOscillator(),g=audio.createGain();o.type="square";o.frequency.value=880;g.gain.value=.5;o.connect(g);g.connect(audio.destination);o.start();o.stop(audio.currentTime+.35)};beep();beepT=setInterval(beep,700)}catch(e){}
+ if(navigator.vibrate)navigator.vibrate([400,200,400,200,400]);
+}
+function stopFind(tell){if(window.AnuNative)AnuNative.findPhone(false);$("#find").classList.remove("show");clearInterval(beepT);if(navigator.vibrate)navigator.vibrate(0);if(tell)send("FOUND")}
+$("#stopFind").onclick=()=>stopFind(true);
+
+$$("#nav button").forEach(b=>b.onclick=()=>{$$("#nav button").forEach(x=>x.classList.toggle("act",x===b));$$("section").forEach(s=>s.classList.toggle("act",s.id==="s-"+b.dataset.t));scrollTo(0,0)});
+$("#cbtn").onclick=()=>window.AnuNative?(AnuNative.isConnected()?AnuNative.disconnect():connect()):(dev&&dev.gatt&&dev.gatt.connected?dev.gatt.disconnect():connect());
+if(!window.AnuNative&&"serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+
+/* ---- Android app bridge ---- */
+(function(){
+ if(!window.AnuNative)return;
+ $("#nativeAlerts").style.display="block";$("#webNote").style.display="none";
+ window.__anuLine=l=>handle(l);
+ $("#otaBox").style.display="block";
+ $("#otaBtn").onclick=()=>AnuNative.updateDevice();
+ window.__anuOta=m=>{$("#otaMsg").textContent=m};
+ window.__anuState=on=>{
+  if(on){setConn(true,"Connected","Ready for your alerts");if(!window.__on)setTimeout(()=>send("STATE"),600)}
+  else{const s=AnuNative.statusText();setConn(false,/^(Search|Connecting)/.test(s)?"Searching…":"Not connected",s)}
+  window.__on=on};
+ function drawApps(){
+  const box=$("#appSw");box.innerHTML="";let a=[];try{a=JSON.parse(AnuNative.getApps())}catch(e){}
+  a.forEach(x=>{const d=document.createElement("div");d.className="sw";
+   d.innerHTML='<div><b></b><small>Show on Anu</small></div><button class="tg"></button>';
+   d.querySelector("b").textContent=x.label;
+   const t=d.querySelector(".tg");t.setAttribute("aria-label",x.label);t.classList.toggle("on",x.on);
+   t.onclick=()=>{const on=!t.classList.contains("on");t.classList.toggle("on",on);AnuNative.setApp(x.label,on)};
+   box.append(d)});
+ }
+ function refreshAccess(){const on=AnuNative.notifAccessOn();$("#naState").textContent=on?"On":"Off. Tap Allow, then switch Anu on.";$("#naBtn").style.display=on?"none":"block"}
+ $("#naBtn").onclick=()=>AnuNative.openNotifAccess();
+ $("#battBtn").onclick=()=>AnuNative.openBattery();
+ window.__anuResume=()=>{refreshAccess();window.__anuState(AnuNative.isConnected());if(AnuNative.isFinding())$("#find").classList.add("show")};
+ drawApps();window.__anuResume();
+})();
+</script>
+</body>
+</html>
