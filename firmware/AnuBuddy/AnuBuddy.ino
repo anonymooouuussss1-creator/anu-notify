@@ -1018,7 +1018,7 @@ void drawScreen() {
 
 // ---------- Power on splash: "Anu" naam ----------
 void bootSplash() {
-  const char *name = "Anu";
+  const char *name = "ANU";
   static const uint8_t spx[5] = {10, 116, 18, 110, 64};
   static const uint8_t spy[5] = {14, 12, 52, 54, 5};
   u8g2.setFont(u8g2_font_logisoso28_tr);
