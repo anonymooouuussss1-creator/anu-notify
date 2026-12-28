@@ -64,6 +64,8 @@ object BleLink {
     private var image = ByteArray(0)
     private var sent = 0
     private var chunk = 0
+    private var ready = false       // Anu said OTA:READY
+    private var inFlight = false    // one piece is being sent
 
     private val otaTimeout = Runnable { finishOta("Update stopped: no reply from Anu. Try again.") }
 
@@ -91,6 +93,8 @@ object BleLink {
         if (rx == null) { report("Connect to your Anu first.", true); return }
         image = data
         sent = 0
+        ready = false
+        inFlight = false
         updating = true
         gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
         synchronized(queue) { queue.clear() }
@@ -100,11 +104,12 @@ object BleLink {
         main.postDelayed({ otaWrite(("OTABEGIN:" + image.size).toByteArray()) }, 700)
     }
 
-    private fun otaWrite(data: ByteArray) {
+    private fun otaWrite(data: ByteArray, tries: Int = 0) {
         if (!updating) return
         val g = gatt
         val c = rx
         if (g == null || c == null) { finishOta("Update failed: connection lost."); return }
+        inFlight = true
         val ok = if (Build.VERSION.SDK_INT >= 33) {
             g.writeCharacteristic(c, data, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) ==
                 BluetoothStatusCodes.SUCCESS
@@ -113,11 +118,14 @@ object BleLink {
             c.value = data
             g.writeCharacteristic(c)
         }
-        if (!ok) finishOta("Update failed: could not send. Try again.")
+        if (ok) return
+        // Bluetooth is busy: send the same piece again a little later
+        if (tries < 50) main.postDelayed({ otaWrite(data, tries + 1) }, 150)
+        else finishOta("Update failed: could not send. Turn Bluetooth off and on.")
     }
 
     private fun sendChunk() {
-        if (!updating) return
+        if (!updating || !ready || inFlight) return
         if (sent >= image.size) { report("Installing...", false); return }
         val end = minOf(sent + chunk, image.size)
         val part = image.copyOfRange(sent, end)
@@ -128,8 +136,9 @@ object BleLink {
     private fun otaWritten(st: Int) {
         if (!updating) return
         if (st != BluetoothGatt.GATT_SUCCESS) { finishOta("Update failed (error $st). Try again."); return }
+        inFlight = false
         watch()
-        if (sent > 0) {
+        if (ready) {
             report("Sending... ${(sent * 100L / image.size).toInt()}%", false)
             sendChunk()
         }
@@ -143,6 +152,7 @@ object BleLink {
         when {
             line == "OTA:READY" && sent == 0 -> {
                 chunk = minOf(mtu - 3, 500)
+                ready = true
                 main.postDelayed({ sendChunk() }, 400)
             }
             line == "OTA:DONE" -> finishOta("Update complete. Anu is restarting.")
