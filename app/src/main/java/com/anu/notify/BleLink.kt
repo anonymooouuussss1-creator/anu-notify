@@ -80,6 +80,7 @@ object BleLink {
         if (!updating) return
         updating = false
         main.removeCallbacks(otaTimeout)
+        gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_BALANCED)
         image = ByteArray(0)
         synchronized(queue) { queue.clear(); busy = false }
         report(msg, true)
@@ -91,6 +92,7 @@ object BleLink {
         image = data
         sent = 0
         updating = true
+        gatt?.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH)
         synchronized(queue) { queue.clear() }
         report("Starting...", false)
         watch()
@@ -133,6 +135,8 @@ object BleLink {
         }
     }
 
+    private fun percent(): Int = if (image.isEmpty()) 0 else (sent * 100L / image.size).toInt()
+
     private fun otaReply(line: String) {
         if (!updating) return
         watch()
@@ -142,7 +146,8 @@ object BleLink {
                 main.postDelayed({ sendChunk() }, 400)
             }
             line == "OTA:DONE" -> finishOta("Update complete. Anu is restarting.")
-            line == "OTA:ERROR" -> finishOta("Anu could not install the update.")
+            line.startsWith("OTA:ERROR") -> finishOta(
+                "Failed at ${percent()}%: " + line.removePrefix("OTA:ERROR").removePrefix(":").ifEmpty { "unknown error" })
             line.startsWith("ERR:OTABEGIN") -> finishOta("Anu has old code. Upload the new code by USB once.")
         }
     }
@@ -212,7 +217,7 @@ object BleLink {
                 rx = null
                 mtu = 23
                 rxBuf.setLength(0)
-                if (updating) finishOta(if (sent >= image.size) "Connection closed while installing. Check if Anu restarted." else "Update failed: disconnected. Try again.")
+                if (updating) finishOta(if (sent >= image.size) "Connection closed while installing. Check if Anu restarted." else "Disconnected at ${percent()}%. Try again.")
                 synchronized(queue) { queue.clear(); busy = false }
                 updateStatus("Disconnected")
                 if (!manualOff) main.postDelayed({ connect(app) }, 4000)
