@@ -77,6 +77,8 @@
 bool otaRunning = false;
 bool otaRestart = false;
 size_t otaLeft = 0;
+unsigned long otaLast = 0;       // aakhri data kab aaya
+unsigned long otaDropUntil = 0;  // fail ke baad bacha hua data phenk do
 
 // ---------- Pins ----------
 #define PIN_SDA 0
@@ -188,7 +190,14 @@ void pushCmd(const String &s) {
   qHead = next;
 }
 
-void otaReply(const char *msg);
+void otaReply(const String &msg);
+
+void otaFail(const String &why) {
+  Update.abort();
+  otaRunning = false;
+  otaDropUntil = millis() + 3000;
+  otaReply("OTA:ERROR:" + why);
+}
 
 class ServerCB : public BLEServerCallbacks {
   void onConnect(BLEServer *s) {
@@ -199,7 +208,7 @@ class ServerCB : public BLEServerCallbacks {
   }
   void onDisconnect(BLEServer *s) {
     if (connCount > 0) connCount--;
-    if (otaRunning) { Update.abort(); otaRunning = false; }
+    if (otaRunning && connCount == 0) { Update.abort(); otaRunning = false; }
     deviceConnected = connCount > 0;
     BLEDevice::startAdvertising();
   }
@@ -209,26 +218,29 @@ class RxCB : public BLECharacteristicCallbacks {
   void onWrite(BLECharacteristic *c) {
     if (otaRunning) {                       // update chal raha: ye file ka data hai
       size_t n = c->getLength();
-      if (n > otaLeft || Update.write(c->getData(), n) != n) {
-        Update.abort();
-        otaRunning = false;
-        otaReply("OTA:ERROR");
-        return;
-      }
+      otaLast = millis();
+      if (n > otaLeft) { otaFail("size mismatch"); return; }
+      if (Update.write(c->getData(), n) != n) { otaFail(Update.errorString()); return; }
       otaLeft -= n;
       if (otaLeft == 0) {
         otaRunning = false;
         otaRestart = Update.end();
-        otaReply(otaRestart ? "OTA:DONE" : "OTA:ERROR");
+        otaReply(otaRestart ? String("OTA:DONE") : String("OTA:ERROR:") + Update.errorString());
       }
       return;
     }
     auto v = c->getValue();
     String s = String(v.c_str());
+    if (millis() < otaDropUntil && !s.startsWith("OTABEGIN:")) {
+      otaDropUntil = millis() + 3000;       // file ka bacha data: command mat samjho
+      return;
+    }
     if (s.startsWith("OTABEGIN:")) {
+      otaDropUntil = 0;
+      otaLast = millis();
       otaLeft = s.substring(9).toInt();
       otaRunning = Update.begin(otaLeft);
-      otaReply(otaRunning ? "OTA:READY" : "OTA:ERROR");
+      otaReply(otaRunning ? String("OTA:READY") : String("OTA:ERROR:") + Update.errorString());
       return;
     }
     s.replace("\r", "\n");
@@ -251,7 +263,7 @@ void sendToApp(const String &msg) {
   txChar->notify();
 }
 
-void otaReply(const char *msg) { sendToApp(msg); }
+void otaReply(const String &msg) { sendToApp(msg); }
 
 void sendState() {
   String s = "STATE:FACE=" + String(faceIndex);
@@ -1189,6 +1201,7 @@ void loop() {
   handleBuzzer();
   handleTouch();
   if (otaRestart) { delay(1000); ESP.restart(); }
+  if (otaRunning && millis() - otaLast > 15000) otaFail("data ruk gaya");
   if (otaRunning) { delay(5); return; }   // update ke time baaki kaam band
 
   while (qTail != qHead) {
