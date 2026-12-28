@@ -84,6 +84,8 @@ unsigned long otaDropUntil = 0;  // fail ke baad bacha hua data phenk do
 #define PIN_SDA 0
 #define PIN_SCL 1
 #define PIN_TOUCH 4
+#define HOLD_ENJOY_MS 10000   // itni der dabao = enjoy wali aankhein
+#define HOLD_PAIR_MS  15000   // itni der dabao = pairing screen
 #define PIN_BUZZER 3          // buzzer ka + / I/O pin
 #define BUZZ_ON  HIGH         // 3-pin module ulta bajta ho to LOW
 #define BUZZ_OFF LOW          // aur yahan HIGH
@@ -199,17 +201,30 @@ void otaFail(const String &why) {
   otaReply("OTA:ERROR:" + why);
 }
 
+// ---------- Pairing (code wala) ----------
+bool authed = false;               // is phone ko ijazat hai?
+int  pairCount = 0;                // kitne phone paired hain (0 = sab allowed)
+String helloId = "";
+String pairCode = "";
+unsigned long pairUntil = 0;
+int  pairTries = 0;
+unsigned long enjoyUntil = 0;
+int  lookX = 0, lookY = 0;         // pupil kidhar dekhe
+bool allowed() { return authed || pairCount == 0; }
+
 class ServerCB : public BLEServerCallbacks {
   void onConnect(BLEServer *s) {
     connCount++;
     deviceConnected = true;
     sendStateAt = millis() + 1500;   // app subscribe kar le phir state bhejo
-    BLEDevice::startAdvertising();   // NEW: dusra app bhi connect ho sake
+    authed = false;                  // ek time par ek hi phone
+    helloId = "";
   }
   void onDisconnect(BLEServer *s) {
     if (connCount > 0) connCount--;
     if (otaRunning && connCount == 0) { Update.abort(); otaRunning = false; }
     deviceConnected = connCount > 0;
+    authed = false;
     BLEDevice::startAdvertising();
   }
 };
@@ -236,6 +251,7 @@ class RxCB : public BLECharacteristicCallbacks {
       return;
     }
     if (s.startsWith("OTABEGIN:")) {
+      if (!allowed()) { otaReply("OTA:ERROR:phone paired nahi hai"); return; }
       otaDropUntil = 0;
       otaLast = millis();
       otaLeft = s.substring(9).toInt();
@@ -266,6 +282,7 @@ void sendToApp(const String &msg) {
 void otaReply(const String &msg) { sendToApp(msg); }
 
 void sendState() {
+  if (!allowed()) return;
   String s = "STATE:FACE=" + String(faceIndex);
   s += ";TEXT=" + String(customText);
   s += ";STYLE=" + String(textStyle);
@@ -321,6 +338,7 @@ void loadSettings() {
   String t    = prefs.getString("text", "");
   t.toCharArray(customText, sizeof(customText));
   todoParse(prefs.getString("todo", ""), prefs.getInt("tdone", 0));
+  pairCount = prefs.getInt("pcount", 0);
 }
 
 void applyBrightness() {
@@ -699,6 +717,40 @@ void drawMenu() {
   }
 }
 
+// ---------- Pairing ----------
+bool isPaired(const String &id) {
+  for (int i = 0; i < pairCount; i++)
+    if (prefs.getString(("p" + String(i)).c_str(), "") == id) return true;
+  return false;
+}
+
+void addPhone(const String &id) {
+  if (isPaired(id)) return;
+  if (pairCount >= 5) {            // sabse purana hata do
+    for (int i = 0; i < 4; i++)
+      prefs.putString(("p" + String(i)).c_str(), prefs.getString(("p" + String(i + 1)).c_str(), ""));
+    pairCount = 4;
+  }
+  prefs.putString(("p" + String(pairCount)).c_str(), id);
+  prefs.putInt("pcount", ++pairCount);
+}
+
+void startPairing() {
+  pairCode = String(esp_random() % 900000 + 100000);   // har baar naya code
+  pairTries = 0;
+  pairUntil = millis() + 60000;
+  enjoyUntil = 0;
+  if (screenSleep) { screenSleep = false; applySleep(); }
+}
+
+void drawPairing() {
+  u8g2.setFont(u8g2_font_6x10_tf);
+  u8g2.drawStr(4, 10, "PAIR: ESP32-Buddy");
+  u8g2.drawStr(10, 62, "Anu app mein daalo");
+  u8g2.setFont(u8g2_font_logisoso28_tn);
+  u8g2.drawStr((128 - u8g2.getStrWidth(pairCode.c_str())) / 2, 47, pairCode.c_str());
+}
+
 // ---------- Command parser ----------
 void handleCommand(const String &line) {
   String cmd = line, val = "";
@@ -711,8 +763,29 @@ void handleCommand(const String &line) {
   cmd.toUpperCase();
   bool persist = true;      // kya ye command flash mein save honi chahiye
 
+  if (cmd == "HELLO") {
+    helloId = val;
+    authed = isPaired(val);
+    sendToApp(allowed() ? "AUTH:OK" : "AUTH:NO");
+    return;
+  }
+  if (cmd == "PAIR") {
+    if (millis() < pairUntil && val == pairCode && helloId.length()) {
+      addPhone(helloId);
+      authed = true;
+      pairUntil = 0;
+      sendToApp("AUTH:OK");
+      showAlert("PAIRED", "Phone added", 3000);
+    } else {
+      if (++pairTries >= 5) pairUntil = 0;     // 5 galat code = band
+      sendToApp("AUTH:NO");
+    }
+    return;
+  }
+  if (!allowed()) { sendToApp("AUTH:NO"); return; }
+
   if (cmd == "FACE") {
-    faceIndex = constrain(val.toInt(), 0, 8);
+    faceIndex = constrain(val.toInt(), 0, 11);
     cycleStart = millis();            // pehle face dikhe
   } else if (cmd == "TEXT") {
     val.trim();
@@ -798,7 +871,77 @@ const int EX_L = 38, EX_R = 90, EY = 26;
 
 void eyeOpen(int x, int y, bool blink) {
   if (blink) u8g2.drawRBox(x - 11, y - 1, 22, 4, 2);
-  else       u8g2.drawRBox(x - 11, y - 14, 22, 28, 7);
+  else {
+    u8g2.drawRBox(x - 11, y - 14, 22, 28, 7);
+    u8g2.setDrawColor(0);
+    u8g2.drawDisc(x + lookX, y + lookY, 5);      // pupil
+    u8g2.setDrawColor(1);
+    u8g2.drawDisc(x + lookX + 2, y + lookY - 2, 1);
+  }
+}
+
+void pandaEye(int x) {
+  u8g2.drawFilledEllipse(x, 28, 16, 13);
+  u8g2.setDrawColor(0);
+  u8g2.drawDisc(x + lookX, 28 + lookY / 2, 6);
+  u8g2.setDrawColor(1);
+  u8g2.drawDisc(x + lookX + 2, 26 + lookY / 2, 2);
+}
+
+void drawPanda() {
+  u8g2.drawDisc(12, 11, 10);
+  u8g2.drawDisc(115, 11, 10);
+  pandaEye(38);
+  pandaEye(90);
+  u8g2.drawFilledEllipse(64, 47, 6, 4);
+  u8g2.drawLine(64, 51, 57, 57);
+  u8g2.drawLine(64, 51, 71, 57);
+}
+
+void drawRobot() {
+  u8g2.drawVLine(64, 3, 9);
+  u8g2.drawDisc(64, 3, (millis() / 400) % 2 ? 3 : 2);
+  for (int x = 38; x <= 90; x += 52) {
+    u8g2.drawFrame(x - 15, 14, 30, 24);
+    u8g2.drawBox(x - 5 + lookX, 21 + lookY / 2, 10, 10);
+  }
+  u8g2.drawFrame(40, 46, 48, 12);
+  for (int x = 48; x < 88; x += 8) u8g2.drawVLine(x, 46, 12);
+}
+
+void kittyEye(int x, bool blink) {
+  if (blink) { u8g2.drawBox(x - 12, 29, 24, 3); return; }
+  u8g2.drawFilledEllipse(x, 30, 13, 11);
+  u8g2.setDrawColor(0);
+  u8g2.drawRBox(x - 3 + lookX, 22 + lookY / 2, 6, 17, 2);
+  u8g2.setDrawColor(1);
+}
+
+void drawKitty(bool blink) {
+  u8g2.drawTriangle(10, 22, 18, 0, 40, 12);
+  u8g2.drawTriangle(118, 22, 110, 0, 88, 12);
+  kittyEye(40, blink);
+  kittyEye(88, blink);
+  u8g2.drawTriangle(60, 44, 69, 44, 64, 49);
+  u8g2.drawLine(64, 49, 58, 54);
+  u8g2.drawLine(64, 49, 70, 54);
+  for (int d = 0; d < 2; d++) {
+    u8g2.drawLine(4, 44 + d * 9, 30, 48 + d * 4);
+    u8g2.drawLine(123, 44 + d * 9, 97, 48 + d * 4);
+  }
+}
+
+void heart(int cx, int cy, int r);
+
+void drawEnjoy() {                 // aankhein upar, maze mein
+  lookX = 0; lookY = -8;
+  eyeOpen(EX_L, EY, false);
+  eyeOpen(EX_R, EY, false);
+  u8g2.drawEllipse(64, 46, 14, 10, U8G2_DRAW_LOWER_LEFT | U8G2_DRAW_LOWER_RIGHT);
+  u8g2.drawEllipse(64, 46, 13, 9, U8G2_DRAW_LOWER_LEFT | U8G2_DRAW_LOWER_RIGHT);
+  int up = (millis() / 250) % 4;
+  heart(10, 22 - up * 3, 3);
+  heart(118, 18 - up * 3, 3);
 }
 void happyArc(int x, int y) {
   for (int r = 0; r < 3; r++)
@@ -828,8 +971,14 @@ void drawFace(int f) {
   bool blink = (t % 3200) < 140;
   bool beat  = (t / 350) % 2;
   int  bob   = ((t / 500) % 2);
+  static const int8_t lx[4] = {0, -4, 0, 4};
+  lookX = lx[(t / 1300) % 4];
+  lookY = 0;
 
   switch (f) {
+    case 9:  drawPanda(); break;
+    case 10: drawRobot(); break;
+    case 11: drawKitty(blink); break;
     case 0:
       eyeOpen(EX_L, EY, blink);
       eyeOpen(EX_R, EY, blink);
@@ -1000,6 +1149,10 @@ void drawScreen() {
 
   if (inGame) {
     drawGame();
+  } else if (now < pairUntil) {
+    drawPairing();
+  } else if (now < enjoyUntil) {
+    drawEnjoy();
   } else if (now < alertUntil) {
     alertWas = true;
     // NEW: lamba naam/message ho to chhota font aur scroll
@@ -1131,6 +1284,8 @@ unsigned long lastPressTime = 0;
 bool holdHandled = false;
 int tapCount = 0;
 unsigned long lastTapTime = 0;
+bool longArmed = false;
+int  longStage = 0;
 
 void handleTouch() {
   bool now = digitalRead(PIN_TOUCH) == HIGH;
@@ -1139,6 +1294,8 @@ void handleTouch() {
     lastPressTime = millis();
     pressStart = millis();
     holdHandled = false;
+    longArmed = !inGame && !menuState;
+    longStage = 0;
 
     if (inGame) {
       gameTap();                    // game mein turant jump
@@ -1175,10 +1332,17 @@ void handleTouch() {
     menuLast = millis();
     menuTap();
   }
+  // normal screen par lamba dabao: 10 sec = enjoy, 15 sec = pairing
+  if (now && longArmed && !inGame && !menuState) {
+    unsigned long held = millis() - pressStart;
+    if (held > 1500) { tapCount = 0; cycleStart = millis(); }
+    if (longStage < 2 && held >= HOLD_PAIR_MS) { longStage = 2; startPairing(); }
+    else if (longStage < 2 && held >= HOLD_ENJOY_MS) { longStage = 1; enjoyUntil = millis() + 3000; }
+  }
   lastTouch = now;
 
   // tap window khatam: 1 tap = wake / agla face
-  if (!inGame && tapCount > 0 && millis() - lastTapTime > TAP_WINDOW) {
+  if (!inGame && !now && tapCount > 0 && millis() - lastTapTime > TAP_WINDOW) {
     if (tapCount == 2) {              // double tap = menu
       menuOpen();
     } else if (tapCount == 1) {
@@ -1187,7 +1351,7 @@ void handleTouch() {
         applySleep();
         markDirty();
       } else {
-        faceIndex = (faceIndex + 1) % 9;
+        faceIndex = (faceIndex + 1) % 12;
         cycleStart = millis();
         markDirty();
         sendToApp("FACE:" + String(faceIndex));
@@ -1232,6 +1396,8 @@ void loop() {
       menuClose();
     }
   }
+
+  if (millis() < pairUntil) cycleStart = millis();
 
   if (!screenSleep && !inGame && !menuState && wakeSec > 0 && !alertWas && millis() >= alertUntil) {
     unsigned long total = wakeSec * 1000UL + (customText[0] ? textSec * 1000UL : 0);
