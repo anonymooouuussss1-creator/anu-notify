@@ -577,39 +577,50 @@ void menuLong() {
   }
 }
 
-void drawIcon(int i, int x, int y) {       // 20x20 icon
+void drawIcon(int i) {                     // bada 40x40 icon, screen ke beech
+  const int x = 44, y = 1;
   switch (i) {
     case 0:   // music note
-      u8g2.drawDisc(x + 6, y + 15, 3);
-      u8g2.drawBox(x + 8, y + 3, 2, 13);
-      u8g2.drawBox(x + 8, y + 3, 8, 3);
+      u8g2.drawDisc(x + 11, y + 32, 6);
+      u8g2.drawDisc(x + 29, y + 28, 6);
+      u8g2.drawBox(x + 15, y + 8, 3, 25);
+      u8g2.drawBox(x + 33, y + 4, 3, 25);
+      for (int k = 0; k < 6; k++) u8g2.drawLine(x + 15, y + 8 + k, x + 35, y + 4 + k);
       break;
     case 1:   // phone + waves
-      u8g2.drawRFrame(x + 5, y + 1, 10, 18, 2);
-      u8g2.drawPixel(x + 10, y + 16);
-      u8g2.drawLine(x + 1, y + 6, x + 1, y + 14);
-      u8g2.drawLine(x + 3, y + 8, x + 3, y + 12);
-      u8g2.drawLine(x + 18, y + 6, x + 18, y + 14);
-      u8g2.drawLine(x + 16, y + 8, x + 16, y + 12);
+      u8g2.drawRFrame(x + 11, y + 1, 18, 38, 4);
+      u8g2.drawRFrame(x + 12, y + 2, 16, 36, 3);
+      u8g2.drawHLine(x + 16, y + 6, 8);
+      u8g2.drawDisc(x + 20, y + 33, 2);
+      u8g2.drawVLine(x + 6, y + 13, 14);
+      u8g2.drawVLine(x + 1, y + 8, 24);
+      u8g2.drawVLine(x + 33, y + 13, 14);
+      u8g2.drawVLine(x + 38, y + 8, 24);
       break;
     case 2:   // gamepad
-      u8g2.drawRFrame(x + 1, y + 6, 18, 11, 4);
-      u8g2.drawHLine(x + 4, y + 11, 5);
-      u8g2.drawVLine(x + 6, y + 9, 5);
-      u8g2.drawDisc(x + 13, y + 10, 1);
-      u8g2.drawDisc(x + 16, y + 12, 1);
+      u8g2.drawRBox(x - 2, y + 9, 44, 25, 10);
+      u8g2.setDrawColor(0);
+      u8g2.drawBox(x + 5, y + 20, 13, 4);
+      u8g2.drawBox(x + 9, y + 16, 4, 12);
+      u8g2.drawDisc(x + 28, y + 19, 3);
+      u8g2.drawDisc(x + 34, y + 25, 3);
+      u8g2.setDrawColor(1);
       break;
     case 3:   // checklist
-      u8g2.drawFrame(x + 3, y + 2, 14, 16);
-      u8g2.drawHLine(x + 6, y + 6, 8);
-      u8g2.drawHLine(x + 6, y + 10, 8);
-      u8g2.drawHLine(x + 6, y + 14, 8);
+      u8g2.drawRFrame(x + 4, y + 1, 32, 39, 3);
+      for (int k = 0; k < 3; k++) {
+        int ly = y + 9 + k * 11;
+        u8g2.drawLine(x + 9, ly, x + 11, ly + 3);
+        u8g2.drawLine(x + 11, ly + 3, x + 15, ly - 2);
+        u8g2.drawBox(x + 19, ly, 12, 2);
+      }
       break;
     case 4:   // close (X)
-      u8g2.drawLine(x + 4, y + 4, x + 16, y + 16);
-      u8g2.drawLine(x + 5, y + 4, x + 17, y + 16);
-      u8g2.drawLine(x + 16, y + 4, x + 4, y + 16);
-      u8g2.drawLine(x + 17, y + 4, x + 5, y + 16);
+      u8g2.drawCircle(x + 20, y + 20, 19);
+      for (int k = -1; k <= 1; k++) {
+        u8g2.drawLine(x + 12 + k, y + 12, x + 28 + k, y + 28);
+        u8g2.drawLine(x + 28 + k, y + 12, x + 12 + k, y + 28);
+      }
       break;
   }
 }
@@ -641,24 +652,15 @@ void drawList(const char *title, int n, const char *(*get)(int), int sel) {
 
 void drawMenu() {
   switch (menuState) {
-    case MENU_MAIN: {
-      for (int i = 0; i < 5; i++) {
-        int bx = 4 + i * 24, by = 6;
-        if (i == menuSel) {
-          u8g2.drawRBox(bx, by, 22, 22, 3);
-          u8g2.setDrawColor(0);
-        } else {
-          u8g2.drawRFrame(bx, by, 22, 22, 3);
-        }
-        drawIcon(i, bx + 1, by + 1);
-        u8g2.setDrawColor(1);
-      }
+    case MENU_MAIN: {                        // ek screen = ek bada icon
+      drawIcon(menuSel);
       u8g2.setFont(u8g2_font_helvB10_tr);
       int w = u8g2.getStrWidth(mainLabel[menuSel]);
-      u8g2.drawStr((128 - w) / 2, 46, mainLabel[menuSel]);
-      u8g2.setFont(u8g2_font_6x10_tf);
-      const char *hint = "tap:next  hold:open";
-      u8g2.drawStr((128 - u8g2.getStrWidth(hint)) / 2, 61, hint);
+      u8g2.drawStr((128 - w) / 2, 54, mainLabel[menuSel]);
+      for (int i = 0; i < 5; i++) {          // neeche dots: kaunsi screen hai
+        if (i == menuSel) u8g2.drawBox(48 + i * 8, 59, 5, 5);
+        else              u8g2.drawBox(50 + i * 8, 61, 2, 2);
+      }
       break;
     }
     case MENU_MUSIC:
