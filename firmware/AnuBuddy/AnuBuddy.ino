@@ -230,7 +230,16 @@ class ServerCB : public BLEServerCallbacks {
 };
 
 class RxCB : public BLECharacteristicCallbacks {
-  void onWrite(BLECharacteristic *c) {
+  // Nayi BLE library (NimBLE) har message do baar deti hai:
+  // isliye sirf ek wale raaste par kaam karo.
+#if defined(CONFIG_NIMBLE_ENABLED)
+  void onWrite(BLECharacteristic *c, ble_gap_conn_desc *desc) { receive(c); }
+  void onWrite(BLECharacteristic *c) {}
+#else
+  void onWrite(BLECharacteristic *c) { receive(c); }
+#endif
+
+  void receive(BLECharacteristic *c) {
     if (otaRunning) {                       // update chal raha: ye file ka data hai
       size_t n = c->getLength();
       otaLast = millis();
