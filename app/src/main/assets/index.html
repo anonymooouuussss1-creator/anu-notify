@@ -91,6 +91,14 @@ nav button span{display:block;font-size:22px}nav button.act{background:var(--sof
   <button id="qNext"><span>🔁</span>Face</button>
   <button id="qGame"><span>🎮</span>Game</button>
  </div>
+ <div id="pairBox" style="display:none">
+  <h2>Pair this phone</h2>
+  <div class="card">
+   <p class="note">Hold Anu's touch sensor for 15 seconds, then enter the code on its screen.</p>
+   <input id="pairCode" inputmode="numeric" maxlength="6" placeholder="6-digit code">
+   <button class="pill solid" id="pairBtn">Pair</button>
+  </div>
+ </div>
  <div id="otaBox" style="display:none">
   <h2>Software update</h2>
   <div class="card">
@@ -177,14 +185,14 @@ nav button span{display:block;font-size:22px}nav button.act{background:var(--sof
 const SVC="6e400001-b5a3-f393-e0a9-e50e24dcca9e",RX="6e400002-b5a3-f393-e0a9-e50e24dcca9e",TX="6e400003-b5a3-f393-e0a9-e50e24dcca9e";
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 let dev,rx,tx,buf="",tasks=[],done=0,audio,beepT,face=0,bright=70,asleep=false,text="",style=0;
-const FN=["Smile","Love","Wink","Cool","Laugh","Sleepy","Kiss","Surprised","Stars"];
+const FN=["Smile","Love","Wink","Cool","Laugh","Sleepy","Kiss","Surprised","Stars","Panda","Robot","Kitty"];
 const STYLES=["Normal","Big","Scroll","Blink","Box","Wave"],THEMES=["Off","Orbit","Corners","Border run","Twinkle","Spinners"];
 
 /* ---- face drawing (mirrors the device screen) ---- */
 function drawFace(c,f,beat){
  const x=c.getContext("2d");x.clearRect(0,0,128,64);x.fillStyle=x.strokeStyle="#eceaff";x.lineWidth=3;
  const rr=(a,b,w,h,r)=>{x.beginPath();x.roundRect(a,b,w,h,r);x.fill()};
- const eye=a=>rr(a-11,12,22,28,7);
+ const eye=a=>{rr(a-11,12,22,28,7);x.fillStyle="#06040c";x.beginPath();x.arc(a,26,5,0,7);x.fill();x.fillStyle="#eceaff"};
  const up=a=>{x.beginPath();x.ellipse(a,31,10,8,0,Math.PI,2*Math.PI);x.stroke()};
  const lo=a=>{x.beginPath();x.ellipse(a,22,10,7,0,0,Math.PI);x.stroke()};
  const disc=(a,b,r)=>{x.beginPath();x.arc(a,b,r,0,7);x.fill()};
@@ -201,6 +209,9 @@ function drawFace(c,f,beat){
  case 6:eye(L);up(R);heart(64,46,3);break;
  case 7:x.lineWidth=2;[L,R].forEach(a=>{x.beginPath();x.arc(a,Y,13,0,7);x.stroke()});disc(L,Y,beat?5:4);disc(R,Y,beat?5:4);break;
  case 8:star(L,Y,beat?13:9);star(R,Y,beat?9:13);break;
+ case 9:disc(12,11,10);disc(115,11,10);disc(L,28,14);disc(R,28,14);x.fillStyle="#06040c";disc(L,28,6);disc(R,28,6);x.fillStyle="#eceaff";disc(64,47,5);break;
+ case 10:x.fillRect(63,3,2,9);disc(64,4,3);[L,R].forEach(a=>{x.strokeRect(a-15,14,30,24);x.fillRect(a-5,21,10,10)});x.strokeRect(40,46,48,12);break;
+ case 11:[[10,22,18,0,40,12],[118,22,110,0,88,12]].forEach(p=>{x.beginPath();x.moveTo(p[0],p[1]);x.lineTo(p[2],p[3]);x.lineTo(p[4],p[5]);x.fill()});disc(40,30,12);disc(88,30,12);x.fillStyle="#06040c";x.fillRect(37,22,6,17);x.fillRect(85,22,6,17);x.fillStyle="#eceaff";disc(64,46,3);break;
  }
 }
 function drawText(c,t){
@@ -258,6 +269,8 @@ function onData(e){
  while((i=buf.indexOf("\n"))>=0){const l=buf.slice(0,i).trim();buf=buf.slice(i+1);if(l)handle(l)}
 }
 function handle(l){
+ if(l==="AUTH:NO"){$("#pairBox").style.display="block";toast("Pair this phone with Anu (see Home)");return}
+ if(l==="AUTH:OK"){if($("#pairBox").style.display==="block")toast("Paired");$("#pairBox").style.display="none";return}
  const p=l.indexOf(":"),c=p<0?l:l.slice(0,p),v=p<0?"":l.slice(p+1);
  if(c==="STATE")applyState(v);
  else if(c==="FACE")markFace(+v);
@@ -292,7 +305,8 @@ $("#sleepOn").onclick=()=>{send("SLEEP:1");asleep=true;redrawHero()};
 $("#sleepOff").onclick=()=>{send("SLEEP:0");asleep=false;redrawHero()};
 $("#qOff").onclick=()=>{asleep=!asleep;send("SLEEP:"+(asleep?1:0));redrawHero()};
 $("#qHi").onclick=()=>{text="Hi!";$("#txt").value=text;send("TEXT:Hi!");redrawText()};
-$("#qNext").onclick=()=>{const n=(face+1)%9;send("FACE:"+n);markFace(n)};
+$("#pairBtn").onclick=()=>send("PAIR:"+$("#pairCode").value.trim());
+$("#qNext").onclick=()=>{const n=(face+1)%12;send("FACE:"+n);markFace(n)};
 $("#qGame").onclick=()=>send("GAME");
 $$(".tg").forEach(b=>b.onclick=()=>{const on=!b.classList.contains("on");b.classList.toggle("on",on);send(b.dataset.k+":"+(on?1:0))});
 $("#low").onchange=()=>send("LOWBATT:"+$("#low").value);
