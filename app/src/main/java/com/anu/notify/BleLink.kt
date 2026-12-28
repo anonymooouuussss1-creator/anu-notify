@@ -255,6 +255,7 @@ object BleLink {
 
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, st: Int) {
             synchronized(queue) { busy = false }
+            send("HELLO:" + phoneId())
             pump()
         }
 
@@ -276,6 +277,14 @@ object BleLink {
                 val v = c.value
                 if (v != null) feed(v)
             }
+        }
+    }
+
+    /** This phone's own ID, used for pairing with Anu. */
+    private fun phoneId(): String {
+        val p = app.getSharedPreferences("anu_pair", Context.MODE_PRIVATE)
+        return p.getString("id", null) ?: UUID.randomUUID().toString().take(8).also {
+            p.edit().putString("id", it).apply()
         }
     }
 
