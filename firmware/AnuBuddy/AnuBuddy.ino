@@ -82,6 +82,9 @@ size_t otaLeft = 0;
 #define PIN_SDA 0
 #define PIN_SCL 1
 #define PIN_TOUCH 4
+#define PIN_BUZZER 3          // buzzer ka + / I/O pin
+#define BUZZ_ON  HIGH         // 3-pin module ulta bajta ho to LOW
+#define BUZZ_OFF LOW          // aur yahan HIGH
 
 // ---------- Timing settings (yahan se badal sakte ho) ----------
 #define FACE_MS    4000   // face kitni der dikhe
@@ -317,12 +320,30 @@ void applySleep() {
   u8g2.setPowerSave(screenSleep ? 1 : 0);
 }
 
+// ---------- Buzzer (bina rukawat ke beep) ----------
+int buzzLeft = 0;                  // kitne on/off badlav bache
+unsigned long buzzNext = 0;
+
+void beep(int times) {
+  buzzLeft = times * 2 - 1;
+  digitalWrite(PIN_BUZZER, BUZZ_ON);
+  buzzNext = millis() + 150;
+}
+
+void handleBuzzer() {
+  if (buzzLeft <= 0 || millis() < buzzNext) return;
+  buzzLeft--;
+  digitalWrite(PIN_BUZZER, (buzzLeft % 2) ? BUZZ_ON : BUZZ_OFF);
+  buzzNext = millis() + 150;
+}
+
 void showAlert(const char *l1, const char *l2, unsigned long ms = 5000) {
   strncpy(alertLine1, l1, sizeof(alertLine1) - 1);
   strncpy(alertLine2, l2, sizeof(alertLine2) - 1);
   alertLine1[sizeof(alertLine1) - 1] = 0;
   alertLine2[sizeof(alertLine2) - 1] = 0;
   alertUntil = millis() + ms;
+  beep(ms >= 8000 ? 5 : 2);          // call = 5 beep, baaki = 2 beep
   if (screenSleep) {
     screenSleep = false;
     applySleep();
@@ -1052,6 +1073,8 @@ void setup() {
   Serial.begin(115200);
 
   pinMode(PIN_TOUCH, INPUT);
+  pinMode(PIN_BUZZER, OUTPUT);
+  digitalWrite(PIN_BUZZER, BUZZ_OFF);
   Wire.begin(PIN_SDA, PIN_SCL);
   u8g2.begin();
   prefs.begin("anubuddy", false);
@@ -1161,6 +1184,7 @@ void handleTouch() {
 }
 
 void loop() {
+  handleBuzzer();
   handleTouch();
   if (otaRestart) { delay(1000); ESP.restart(); }
   if (otaRunning) { delay(5); return; }   // update ke time baaki kaam band
