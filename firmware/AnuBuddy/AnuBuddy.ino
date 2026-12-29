@@ -119,6 +119,7 @@ int  textStyle   = 0;
 int  theme       = 0;
 char customText[24] = "";
 int  bestScore   = 0;
+int  cBest       = 0;               // Hill Car ka best
 
 bool dirty = false;                 // settings badli hain, flash mein likhni hain
 unsigned long lastChange = 0;
@@ -129,7 +130,7 @@ int  textSec = 30;                  // text kitni der, screen off se pehle
 bool alertWas = false;
 
 // ---------- Menu / To-do ----------
-enum { MENU_NONE = 0, MENU_MAIN, MENU_MUSIC, MENU_FIND, MENU_TODO };
+enum { MENU_NONE = 0, MENU_MAIN, MENU_MUSIC, MENU_FIND, MENU_TODO, MENU_GAMES };
 int menuState = MENU_NONE;
 int menuSel = 0;
 unsigned long menuLast = 0;
@@ -348,6 +349,7 @@ void loadSettings() {
   t.toCharArray(customText, sizeof(customText));
   todoParse(prefs.getString("todo", ""), prefs.getInt("tdone", 0));
   pairCount = prefs.getInt("pcount", 0);
+  cBest = prefs.getInt("cbest", 0);
 }
 
 void applyBrightness() {
@@ -401,7 +403,134 @@ unsigned long gOverAt = 0;
 struct Obs { float x; int w, h, oy; uint8_t type; bool on; } obs[3];
 // type 0 = cactus, 1 = neeche udta bird (jump karo), 2 = upar udta bird (jump mat karo)
 
+// ---------- Hill Car game ----------
+bool carMode = false, cOver = false, cHeld = false, cAir = false;
+float cDist, cSpd, cFuel, cY, cVy, cCan, cRock;
+int  cStage, cTaps = 0;
+unsigned long cBanner = 0, cOverAt = 0, cDown = 0, cLastTap = 0;
+const char *cWeather[5] = {"DHOOP", "BARISH", "BARF", "RAAT", "KOHRA"};
+
+float hillY(float x) {                       // zameen ki unchai
+  float amp = min(9.0f, 3.0f + x / 600.0f);
+  return 46 - amp * (sinf(x * 0.045f) + 0.6f * sinf(x * 0.11f + 1.7f));
+}
+
+void carStart() {
+  inGame = true; carMode = true; cOver = false;
+  cDist = 0; cSpd = 0; cFuel = 100; cStage = 1; cTaps = 0;
+  cY = hillY(24); cVy = 0; cAir = false;
+  cCan = 300; cRock = 900;
+  cBanner = millis() + 1500;
+}
+
+void carEnd() {
+  cOver = true; cOverAt = millis();
+  if (cDist / 10 > cBest) { cBest = cDist / 10; prefs.putInt("cbest", cBest); }
+}
+
+void carUpdate() {
+  float g0 = hillY(cDist + 24);
+  float slope = hillY(cDist + 29) - hillY(cDist + 19);     // + = dhalaan neeche
+  bool gas = cHeld && cFuel > 0;
+  float vmax = min(6.0f, 3.5f + cStage * 0.3f);
+  bool snow = (cStage - 1) % 5 == 2;
+  if (!cAir) cSpd += (gas ? 0.08f : (snow ? -0.03f : -0.08f)) + slope * 0.008f;
+  cSpd = constrain(cSpd, 0.0f, vmax);
+  cDist += cSpd;
+  cFuel = max(0.0f, cFuel - (gas ? 0.13f : 0.02f));
+
+  float g = hillY(cDist + 24);
+  cVy += 0.35f;
+  if (cY + cVy >= g) { cVy = max(-4.0f, g - g0); cY = g; cAir = false; }
+  else               { cY += cVy; cAir = (g - cY) > 1.5f; }
+
+  if (cDist >= cCan) {                       // petrol
+    cFuel = min(100.0f, cFuel + 40);
+    cCan += 320 + random(0, 120);
+  }
+  if (cDist >= cRock) {                      // patthar: tez takraye to crash
+    if (!cAir && cSpd > 2.8f) carEnd();
+    cRock += 350 + random(0, 350);
+  }
+  int st = 1 + (int)(cDist / 900);
+  if (st != cStage) { cStage = st; cBanner = millis() + 1500; cFuel = min(100.0f, cFuel + 15); }
+  if (cFuel <= 0 && cSpd < 0.1f) carEnd();
+}
+
+void drawWeather(int w) {
+  unsigned long t = millis();
+  if (w == 0) {                              // dhoop
+    u8g2.drawDisc(112, 17, 4);
+    for (int k = 0; k < 8; k++) {
+      float a = k * 0.785f + t / 900.0f;
+      u8g2.drawPixel(112 + (int)(7 * cosf(a)), 17 + (int)(7 * sinf(a)));
+    }
+  } else if (w == 1 || w == 2) {             // barish / barf
+    for (int i = 0; i < 14; i++) {
+      int x = (i * 37 + 128 - (int)(t / (w == 1 ? 12 : 60)) % 128) % 128;
+      int y = 10 + (i * 13 + t / (w == 1 ? 8 : 45)) % 40;
+      if (w == 1) u8g2.drawLine(x, y, x - 1, y + 3);
+      else        u8g2.drawPixel(x, y);
+    }
+  } else if (w == 3) {                       // raat
+    u8g2.drawDisc(112, 17, 5);
+    u8g2.setDrawColor(0); u8g2.drawDisc(115, 15, 5); u8g2.setDrawColor(1);
+    for (int i = 0; i < 7; i++)
+      if ((t / 300 + i) % 4) u8g2.drawPixel(i * 17 + 6, 12 + (i * 7) % 15);
+  } else {                                   // kohra
+    for (int y = 16; y < 40; y += 7)
+      for (int x = (t / 80 + y) % 12; x < 128; x += 12) u8g2.drawHLine(x, y, 6);
+  }
+}
+
+void drawCar() {
+  if (!cOver) carUpdate();
+  int w = (cStage - 1) % 5;
+  drawWeather(w);
+  for (int x = 0; x < 128; x++) {            // pahadiyan
+    int y = (int)hillY(cDist + x);
+    u8g2.drawPixel(x, y);
+    u8g2.drawPixel(x, y + 1);
+    if (x % 6 == 0) u8g2.drawVLine(x, y + 4, max(0, 63 - y - 4));
+  }
+  int cx = (int)(cCan - cDist) + 24;
+  if (cx < 128) u8g2.drawFrame(cx - 3, (int)hillY(cCan) - 9, 6, 8);
+  int rx = (int)(cRock - cDist) + 24;
+  if (rx < 128) { int ry = (int)hillY(cRock); u8g2.drawTriangle(rx - 4, ry, rx, ry - 6, rx + 5, ry); }
+
+  int y1 = (int)(cAir ? cY : hillY(cDist + 18)) - 3;   // pichla pahiya
+  int y2 = (int)(cAir ? cY : hillY(cDist + 30)) - 3;   // agla pahiya
+  int ym = (y1 + y2) / 2;
+  u8g2.drawDisc(18, y1, 3);
+  u8g2.drawDisc(30, y2, 3);
+  for (int d = 4; d <= 6; d++) u8g2.drawLine(14, y1 - d, 34, y2 - d);
+  u8g2.drawFrame(19, ym - 12, 10, 6);
+  if (w == 3) { u8g2.drawLine(35, y2 - 5, 54, y2 - 9); u8g2.drawLine(35, y2 - 4, 54, y2 + 1); }
+
+  u8g2.setFont(u8g2_font_5x7_tf);
+  char buf[32];
+  snprintf(buf, sizeof(buf), "S%d  %dm", cStage, (int)(cDist / 10));
+  u8g2.drawStr(0, 7, buf);
+  u8g2.drawStr(78, 7, "F");
+  u8g2.drawFrame(85, 1, 43, 6);
+  u8g2.drawBox(86, 2, (int)(cFuel * 0.41f), 4);
+  if (!cOver && millis() < cBanner) {
+    snprintf(buf, sizeof(buf), "STAGE %d - %s", cStage, cWeather[w]);
+    u8g2.drawStr((128 - u8g2.getStrWidth(buf)) / 2, 22, buf);
+  }
+  if (cOver) {
+    u8g2.setDrawColor(0); u8g2.drawBox(8, 12, 112, 40); u8g2.setDrawColor(1);
+    u8g2.drawFrame(8, 12, 112, 40);
+    const char *why = cFuel <= 0 ? "PETROL KHATAM" : "CRASH!";
+    u8g2.drawStr((128 - u8g2.getStrWidth(why)) / 2, 23, why);
+    snprintf(buf, sizeof(buf), "%dm  Best %dm", (int)(cDist / 10), cBest);
+    u8g2.drawStr((128 - u8g2.getStrWidth(buf)) / 2, 34, buf);
+    u8g2.drawStr(14, 46, "tap=again hold=exit");
+  }
+}
+
 void gameStart() {
+  carMode = false;
   inGame = true;
   gState = 0;
   gy = 0; gvy = 0;
@@ -418,6 +547,11 @@ void gameExit() {
 }
 
 void gameTap() {
+  if (carMode) {                             // car: dabaye rakhna = race
+    cDown = millis();
+    if (cOver && millis() - cOverAt > 700) cTaps = 0;
+    return;
+  }
   if (gState == 0) {
     if (gy <= 0.1) gvy = 7.5;                      // jump
   } else if (millis() - gOverAt > 700) {
@@ -513,6 +647,7 @@ void drawBird(int x, int top) {
 }
 
 void drawGame() {
+  if (carMode) { drawCar(); return; }
   if (gState == 0) gameUpdate();
 
   u8g2.drawHLine(0, GROUND, 128);
@@ -570,6 +705,7 @@ void menuTap() {
     case MENU_MAIN:  menuSel = (menuSel + 1) % 5; break;
     case MENU_MUSIC: menuSel = (menuSel + 1) % 6; break;
     case MENU_TODO:  menuSel = (menuSel + 1) % (todoCount + 1); break;
+    case MENU_GAMES: menuSel = (menuSel + 1) % 3; break;
     case MENU_FIND:
       sendToApp("FINDPHONE:0");
       menuState = MENU_MAIN;
@@ -584,7 +720,7 @@ void menuLong() {
     case MENU_MAIN:
       if (menuSel == 0)      { menuState = MENU_MUSIC; menuSel = 0; }
       else if (menuSel == 1) { menuState = MENU_FIND; sendToApp("FINDPHONE:1"); }
-      else if (menuSel == 2) { menuState = MENU_NONE; gameStart(); }
+      else if (menuSel == 2) { menuState = MENU_GAMES; menuSel = 0; }
       else if (menuSel == 3) { menuState = MENU_TODO; menuSel = 0; }
       else                   { menuClose(); }               // Close icon
       break;
@@ -612,6 +748,11 @@ void menuLong() {
       break;
     case MENU_FIND:
       menuTap();
+      break;
+    case MENU_GAMES:
+      if (menuSel == 0)      { menuState = MENU_NONE; gameStart(); }
+      else if (menuSel == 1) { menuState = MENU_NONE; carStart(); }
+      else                   { menuState = MENU_MAIN; menuSel = 2; }
       break;
   }
 }
@@ -665,6 +806,7 @@ void drawIcon(int i) {                     // bada 40x40 icon, screen ke beech
 }
 
 const char *musicItem(int i) { return musicLabel[i]; }
+const char *gameItem(int i) { return i == 0 ? "Germ Run" : i == 1 ? "Hill Car" : "< Back"; }
 
 const char *todoShow(int i) {
   static char b[26];
@@ -702,6 +844,9 @@ void drawMenu() {
       }
       break;
     }
+    case MENU_GAMES:
+      drawList("GAMES", 3, gameItem, menuSel);
+      break;
     case MENU_MUSIC:
       drawList("MUSIC", 6, musicItem, menuSel);
       break;
@@ -1326,7 +1471,20 @@ void handleTouch() {
   }
 
   // game mein lamba dabao = bahar
-  if (inGame && now && !holdHandled && millis() - pressStart > 1500) {
+  cHeld = now;
+  if (carMode && inGame) {
+    if (!now && lastTouch && !cOver && millis() - pressStart < 220) {   // 3 jaldi tap = bahar
+      cTaps = (millis() - cLastTap < 450) ? cTaps + 1 : 1;
+      cLastTap = millis();
+      if (cTaps >= 3) gameExit();
+    }
+    if (cOver && now && !holdHandled && cDown > cOverAt && millis() - cDown > 1200) {
+      holdHandled = true;
+      gameExit();
+    }
+    if (cOver && !now && lastTouch && cDown > cOverAt + 700 && millis() - cDown < 600) carStart();
+  }
+  if (inGame && !carMode && now && !holdHandled && millis() - pressStart > 1500) {
     holdHandled = true;
     gameExit();
   }
